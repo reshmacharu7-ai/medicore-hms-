@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doctors – MediCore HMS</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+<script src="../js/mock-db.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+let doctors=[], dPag, cardView=false;
+(async()=>{
+  const auth=await requireAuth(); if(!auth) return;
+  document.getElementById('app').innerHTML=renderLayout('Doctors','doctors')+`
+  <div class="page-content fade-page">
+    <div class="page-header">
+      <div class="page-header-left"><h2>Doctor Management</h2><p>Manage all medical staff and specialists</p></div>
+      <div class="page-actions">
+        <button class="btn btn-secondary" id="viewToggle" onclick="toggleView()">🔲 Card View</button>
+        <button class="btn btn-primary" onclick="openAddDoc()">➕ Add Doctor</button>
+      </div>
+    </div>
+    <div class="stats-grid" style="margin-bottom:24px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+      <div class="stat-card blue"><div class="stat-icon">👨‍⚕️</div><div class="stat-info"><div class="stat-value" id="dTotal">0</div><div class="stat-label">Total Doctors</div></div></div>
+      <div class="stat-card green"><div class="stat-icon">✅</div><div class="stat-info"><div class="stat-value" id="dAvail">0</div><div class="stat-label">Available</div></div></div>
+      <div class="stat-card orange"><div class="stat-icon">⏳</div><div class="stat-info"><div class="stat-value" id="dBusy">0</div><div class="stat-label">On Duty</div></div></div>
+      <div class="stat-card purple"><div class="stat-icon">🎓</div><div class="stat-info"><div class="stat-value" id="dSpecs">0</div><div class="stat-label">Specializations</div></div></div>
+    </div>
+    <div id="tableView">
+      <div class="table-wrap">
+        <div class="table-header">
+          <div class="table-title">All Doctors</div>
+          <div class="table-filters">
+            <div class="search-input"><span>🔍</span><input type="text" placeholder="Search doctors..." oninput="searchDocs(this.value)"></div>
+            <select class="filter-select" onchange="filterDocs(this.value)">
+              <option value="">All Status</option><option value="available">Available</option><option value="busy">On Duty</option><option value="on-leave">On Leave</option>
+            </select>
+          </div>
+        </div>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>Doctor</th><th>Specialization</th><th>Department</th><th>Contact</th><th>Experience</th><th>Fee</th><th>Availability</th><th>Actions</th></tr></thead>
+          <tbody id="docTable"></tbody>
+        </table></div>
+        <div class="pagination" id="docPag"><div class="pagination-info"></div><div class="pagination-controls"></div></div>
+      </div>
+    </div>
+    <div id="cardViewGrid" style="display:none">
+      <div class="table-header" style="margin-bottom:16px">
+        <div class="table-title">Doctors</div>
+        <div class="search-input"><span>🔍</span><input type="text" placeholder="Search doctors..." oninput="searchDocs(this.value)"></div>
+      </div>
+      <div id="docCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="docModal">
+    <div class="modal">
+      <div class="modal-header"><h3 id="docModalTitle">Add Doctor</h3><button class="modal-close">✕</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="editDocId">
+        <div class="form-row">
+          <div class="form-group"><label>Full Name *</label><input class="form-control" id="docName" placeholder="Dr. Jane Smith" required></div>
+          <div class="form-group"><label>Specialization *</label><input class="form-control" id="docSpec" placeholder="Cardiologist" required></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Department</label><input class="form-control" id="docDept" placeholder="Cardiology"></div>
+          <div class="form-group"><label>Experience (years)</label><input type="number" class="form-control" id="docExp" placeholder="10" min="0"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Phone</label><input class="form-control" id="docPhone" placeholder="+91-9876500000"></div>
+          <div class="form-group"><label>Email</label><input type="email" class="form-control" id="docEmail" placeholder="doctor@medicore.com"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Consultation Fee (₹)</label><input type="number" class="form-control" id="docFee" placeholder="800" min="0"></div>
+          <div class="form-group"><label>Availability</label>
+            <select class="form-control" id="docAvail"><option value="available">Available</option><option value="busy">Busy</option><option value="on-leave">On Leave</option></select>
+          </div>
+        </div>
+        <div class="form-group"><label>Qualification</label><input class="form-control" id="docQual" placeholder="MBBS, MD (Cardiology)"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('docModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveDoc()">💾 Save Doctor</button>
+      </div>
+    </div>
+  </div>`;
+
+  initCommon();
+  doctors=MockDB.getAll('doctors');
+  renderDocStats();
+  dPag=new Paginator({id:'doc',data:doctors,perPage:10,tableBody:document.getElementById('docTable'),paginationEl:document.getElementById('docPag'),renderRow});
+})();
+
+function renderDocStats(){
+  animateCounter(document.getElementById('dTotal'),doctors.length);
+  animateCounter(document.getElementById('dAvail'),doctors.filter(d=>d.availability==='available').length);
+  animateCounter(document.getElementById('dBusy'),doctors.filter(d=>d.availability==='busy').length);
+  const specs=new Set(doctors.map(d=>d.specialization)).size;
+  animateCounter(document.getElementById('dSpecs'),specs);
+}
+
+function renderRow(d){
+  const avMap={available:'success',busy:'warning','on-leave':'danger'};
+  const stars='⭐'.repeat(Math.round(d.rating||4.5));
+  return `<tr>
+    <td><div style="display:flex;align-items:center;gap:10px">
+      <div style="width:38px;height:38px;border-radius:50%;background:${randomGradient(d.name)};display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff;flex-shrink:0">${getInitials(d.name)}</div>
+      <div><div style="font-weight:600">${d.name}</div><div style="font-size:12px;color:var(--text-muted)">${d.qualification||''}</div></div>
+    </div></td>
+    <td><span class="badge badge-info">${d.specialization||'—'}</span></td>
+    <td>${d.department||'—'}</td>
+    <td><div>${d.phone||'—'}</div><div style="font-size:12px;color:var(--text-muted)">${d.email||''}</div></td>
+    <td>${d.experience_years||0} yrs</td>
+    <td style="font-weight:700;color:var(--secondary)">${formatCurrency(d.fee||0)}</td>
+    <td><span class="badge badge-${avMap[d.availability]||'info'}"><span class="badge-dot"></span>${d.availability||'available'}</span></td>
+    <td><div style="display:flex;gap:6px">
+      <button class="btn btn-sm btn-secondary btn-icon" onclick="editDoc('${d.id}')" title="Edit">✏️</button>
+      <button class="btn btn-sm btn-success btn-icon" onclick="toggleAvail('${d.id}')" title="Toggle Status">🔄</button>
+      <button class="btn btn-sm btn-danger btn-icon" onclick="deleteDoc('${d.id}')" title="Delete">🗑</button>
+    </div></td>
+  </tr>`;
+}
+
+function renderCards(data){
+  const avMap={available:'success',busy:'warning','on-leave':'danger'};
+  document.getElementById('docCards').innerHTML=data.map(d=>`
+    <div class="glass-card" style="padding:20px;border-radius:16px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+        <div style="width:52px;height:52px;border-radius:14px;background:${randomGradient(d.name)};display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff">${getInitials(d.name)}</div>
+        <div style="flex:1"><div style="font-weight:700;font-size:15px">${d.name}</div><div style="font-size:12px;color:var(--text-muted)">${d.qualification||''}</div></div>
+        <span class="badge badge-${avMap[d.availability]||'info'}">${d.availability}</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+        <span class="badge badge-info">${d.specialization}</span>
+        <span class="badge badge-muted">${d.department||'General'}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;margin-bottom:14px">
+        <div><div style="color:var(--text-muted);font-size:11px;text-transform:uppercase">Experience</div><div style="font-weight:600">${d.experience_years||0} years</div></div>
+        <div><div style="color:var(--text-muted);font-size:11px;text-transform:uppercase">Fee</div><div style="font-weight:600;color:var(--secondary)">${formatCurrency(d.fee||0)}</div></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-secondary btn-sm" style="flex:1" onclick="editDoc('${d.id}')">✏️ Edit</button>
+        <button class="btn btn-danger btn-sm btn-icon" onclick="deleteDoc('${d.id}')">🗑</button>
+      </div>
+    </div>`).join('');
+}
+
+function toggleView(){
+  cardView=!cardView;
+  document.getElementById('tableView').style.display=cardView?'none':'block';
+  document.getElementById('cardViewGrid').style.display=cardView?'block':'none';
+  document.getElementById('viewToggle').textContent=cardView?'📋 Table View':'🔲 Card View';
+  if(cardView) renderCards(doctors);
+}
+
+function searchDocs(q){
+  const filtered=q?doctors.filter(d=>d.name.toLowerCase().includes(q.toLowerCase())||(d.specialization||'').toLowerCase().includes(q.toLowerCase())):doctors;
+  dPag?.filter(d=>!q||d.name.toLowerCase().includes(q.toLowerCase())||(d.specialization||'').toLowerCase().includes(q.toLowerCase()));
+  if(cardView) renderCards(filtered);
+}
+function filterDocs(v){ dPag?.filter(d=>!v||d.availability===v); }
+
+function openAddDoc(){
+  document.getElementById('editDocId').value='';
+  document.getElementById('docModalTitle').textContent='Add Doctor';
+  ['docName','docSpec','docDept','docPhone','docEmail','docQual'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('docExp').value='';document.getElementById('docFee').value='';
+  document.getElementById('docAvail').value='available';
+  openModal('docModal');
+}
+function editDoc(id){
+  const d=doctors.find(x=>x.id===id);if(!d)return;
+  document.getElementById('editDocId').value=d.id;
+  document.getElementById('docModalTitle').textContent='Edit Doctor';
+  document.getElementById('docName').value=d.name||'';
+  document.getElementById('docSpec').value=d.specialization||'';
+  document.getElementById('docDept').value=d.department||'';
+  document.getElementById('docExp').value=d.experience_years||'';
+  document.getElementById('docPhone').value=d.phone||'';
+  document.getElementById('docEmail').value=d.email||'';
+  document.getElementById('docFee').value=d.fee||'';
+  document.getElementById('docAvail').value=d.availability||'available';
+  document.getElementById('docQual').value=d.qualification||'';
+  openModal('docModal');
+}
+async function saveDoc(){
+  const id=document.getElementById('editDocId').value;
+  const name=document.getElementById('docName').value.trim();
+  const spec=document.getElementById('docSpec').value.trim();
+  if(!name||!spec){toast('Name and specialization are required','warning');return;}
+  const row={name,specialization:spec,department:document.getElementById('docDept').value,experience_years:parseInt(document.getElementById('docExp').value)||0,phone:document.getElementById('docPhone').value,email:document.getElementById('docEmail').value,fee:parseFloat(document.getElementById('docFee').value)||500,availability:document.getElementById('docAvail').value,qualification:document.getElementById('docQual').value,rating:4.5};
+  const api=await MockDB.from('doctors');
+  if(id){await api.update(id,row);toast('Doctor updated!','success');}
+  else{row.id='d_'+Date.now();await api.insert(row);toast('Doctor added!','success');}
+  closeModal('docModal');
+  doctors=MockDB.getAll('doctors');renderDocStats();dPag.setData(doctors);
+  if(cardView)renderCards(doctors);
+}
+async function toggleAvail(id){
+  const d=doctors.find(x=>x.id===id);if(!d)return;
+  const next={available:'busy',busy:'on-leave','on-leave':'available'}[d.availability]||'available';
+  const api=await MockDB.from('doctors');await api.update(id,{availability:next});
+  doctors=MockDB.getAll('doctors');dPag.setData(doctors);toast('Status updated','info');
+}
+async function deleteDoc(id){
+  confirm('Remove this doctor from the system?',async()=>{
+    const api=await MockDB.from('doctors');await api.delete(id);
+    doctors=MockDB.getAll('doctors');renderDocStats();dPag.setData(doctors);
+    if(cardView)renderCards(doctors);toast('Doctor removed','warning');
+  });
+}
+</script>
+</body>
+</html>

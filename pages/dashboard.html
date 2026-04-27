@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard – MediCore HMS</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+<script src="../js/mock-db.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+(async () => {
+  const auth = await requireAuth();
+  if (!auth) return;
+
+  document.getElementById('app').innerHTML = renderLayout('Dashboard','dashboard') + `
+  <div class="page-content fade-page">
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card blue"><div class="stat-icon">🧑‍⚕️</div><div class="stat-info"><div class="stat-value" id="statPatients">0</div><div class="stat-label">Total Patients</div><div class="stat-change up">↑ +3 this week</div></div></div>
+      <div class="stat-card green"><div class="stat-icon">👨‍⚕️</div><div class="stat-info"><div class="stat-value" id="statDoctors">0</div><div class="stat-label">Active Doctors</div><div class="stat-change up">↑ All departments</div></div></div>
+      <div class="stat-card orange"><div class="stat-icon">📅</div><div class="stat-info"><div class="stat-value" id="statAppts">0</div><div class="stat-label">Today's Appointments</div><div class="stat-change up">↑ Scheduled</div></div></div>
+      <div class="stat-card purple"><div class="stat-icon">🛏️</div><div class="stat-info"><div class="stat-value" id="statBeds">0</div><div class="stat-label">Beds Available</div><div class="stat-change" id="statBedChange">of 0 total</div></div></div>
+      <div class="stat-card teal"><div class="stat-icon">💰</div><div class="stat-info"><div class="stat-value" id="statRevenue">₹0</div><div class="stat-label">Monthly Revenue</div><div class="stat-change up">↑ +12% vs last month</div></div></div>
+      <div class="stat-card red"><div class="stat-icon">🚑</div><div class="stat-info"><div class="stat-value" id="statEmerg">0</div><div class="stat-label">Emergency Cases</div><div class="stat-change down">🔴 Active</div></div></div>
+    </div>
+    <div class="grid-2" style="margin-bottom:24px">
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <div class="chart-card-title">Patient Admissions</div>
+          <div class="chart-period-tabs">
+            <button class="period-tab active" onclick="switchPeriod(this,'7d')">7D</button>
+            <button class="period-tab" onclick="switchPeriod(this,'1m')">1M</button>
+            <button class="period-tab" onclick="switchPeriod(this,'3m')">3M</button>
+          </div>
+        </div>
+        <canvas id="admissionsChart" height="200"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-header"><div class="chart-card-title">Bed Occupancy by Ward</div></div>
+        <canvas id="bedChart" height="200"></canvas>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <div class="chart-card-title">Today's Appointments</div>
+          <a href="appointments.html" style="font-size:13px;color:var(--primary)">View All →</a>
+        </div>
+        <div id="todayAppts" style="display:flex;flex-direction:column;gap:10px"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-header"><div class="chart-card-title">Revenue (2026)</div></div>
+        <canvas id="revenueChart" height="200"></canvas>
+      </div>
+    </div>
+    <div style="margin-top:24px">
+      <h3 style="font-size:16px;font-weight:700;margin-bottom:16px">Quick Actions</h3>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="window.location.href='patients.html'">➕ Add Patient</button>
+        <button class="btn btn-secondary" onclick="window.location.href='appointments.html'">📅 Book Appointment</button>
+        <button class="btn btn-secondary" onclick="window.location.href='beds.html'">🛏️ Manage Beds</button>
+        <button class="btn btn-danger" onclick="window.location.href='emergency.html'">🚑 Emergency</button>
+        <button class="btn btn-success" onclick="window.location.href='billing.html'">💳 Generate Bill</button>
+      </div>
+    </div>
+  </div>`;
+
+  initCommon();
+  loadDashboard();
+})();
+
+function loadDashboard() {
+  const patients = MockDB.getAll('patients');
+  const doctors  = MockDB.getAll('doctors');
+  const beds     = MockDB.getAll('beds');
+  const billing  = MockDB.getAll('billing');
+  const appts    = MockDB.getAll('appointments');
+  const emergency= MockDB.getAll('emergency');
+
+  const today = new Date().toISOString().split('T')[0];
+  const todayAppts = appts.filter(a => a.date === today);
+  const availBeds = beds.filter(b => b.status === 'available').length;
+  const totalRevenue = billing.filter(b=>b.status==='paid').reduce((s,b)=>s+(b.total_amount||0),0);
+
+  animateCounter(document.getElementById('statPatients'), patients.length);
+  animateCounter(document.getElementById('statDoctors'), doctors.filter(d=>d.availability!=='on-leave').length);
+  animateCounter(document.getElementById('statAppts'), todayAppts.length || appts.filter(a=>a.status==='confirmed'||a.status==='pending').length);
+  animateCounter(document.getElementById('statBeds'), availBeds);
+  animateCounter(document.getElementById('statEmerg'), emergency.length);
+  document.getElementById('statRevenue').textContent = formatCurrency(totalRevenue);
+  document.getElementById('statBedChange').textContent = `of ${beds.length} total`;
+
+  const badge = document.getElementById('apptBadge');
+  const pending = appts.filter(a=>a.status==='pending').length;
+  if(badge && pending>0) badge.textContent = pending;
+
+  // Today's appointments list
+  const container = document.getElementById('todayAppts');
+  const showAppts = (todayAppts.length > 0 ? todayAppts : appts.filter(a=>a.status==='confirmed'||a.status==='pending')).slice(0,5);
+  if(showAppts.length===0){
+    container.innerHTML='<div class="empty-state" style="padding:30px"><div class="empty-icon">📅</div><p>No appointments today</p></div>';
+  } else {
+    container.innerHTML = showAppts.map(a=>`
+      <div class="appt-card">
+        <div class="appt-time"><div class="time">${a.time||'—'}</div><div class="date">${a.date===today?'Today':formatDate(a.date)}</div></div>
+        <div class="appt-divider"></div>
+        <div class="appt-info">
+          <div class="appt-patient">${a.patient_name||'Patient'}</div>
+          <div class="appt-doctor">${a.doctor_name||'Doctor'}</div>
+        </div>
+        <span class="badge badge-${a.status==='confirmed'?'success':a.status==='cancelled'?'danger':a.status==='completed'?'info':'warning'}">${a.status||'pending'}</span>
+      </div>`).join('');
+  }
+  renderCharts(beds, billing);
+}
+
+let admChart, bedChart2, revChart;
+function renderCharts(beds, billing) {
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+  const gc = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+  const tc = isDark ? '#94a3b8' : '#64748b';
+  Chart.defaults.color = tc;
+  Chart.defaults.borderColor = gc;
+  Chart.defaults.font.family = "'Outfit',sans-serif";
+
+  if(admChart) admChart.destroy();
+  admChart = new Chart(document.getElementById('admissionsChart').getContext('2d'), {
+    type:'bar',
+    data:{
+      labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+      datasets:[
+        {label:'Admissions',data:[12,19,8,25,14,9,17],backgroundColor:'rgba(14,165,233,0.7)',borderColor:'#0ea5e9',borderWidth:2,borderRadius:8,borderSkipped:false},
+        {label:'Discharges',data:[8,15,6,20,12,7,13],backgroundColor:'rgba(16,185,129,0.7)',borderColor:'#10b981',borderWidth:2,borderRadius:8,borderSkipped:false}
+      ]
+    },
+    options:{responsive:true,plugins:{legend:{position:'bottom'}},scales:{x:{grid:{display:false}},y:{beginAtZero:true}}}
+  });
+
+  const wards = ['ICU','General','Emergency','Private','Pediatric'];
+  const wardData = wards.map(w=>{
+    const wb = beds.filter(b=>b.ward===w);
+    return {total:wb.length, occ:wb.filter(b=>b.status==='occupied').length};
+  });
+  if(bedChart2) bedChart2.destroy();
+  bedChart2 = new Chart(document.getElementById('bedChart').getContext('2d'), {
+    type:'bar',
+    data:{
+      labels:wards,
+      datasets:[
+        {label:'Available',data:wardData.map(w=>w.total-w.occ),backgroundColor:'rgba(16,185,129,0.7)',borderRadius:6,borderSkipped:false},
+        {label:'Occupied',data:wardData.map(w=>w.occ),backgroundColor:'rgba(239,68,68,0.7)',borderRadius:6,borderSkipped:false}
+      ]
+    },
+    options:{responsive:true,plugins:{legend:{position:'bottom'}},scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true}}}
+  });
+
+  if(revChart) revChart.destroy();
+  revChart = new Chart(document.getElementById('revenueChart').getContext('2d'), {
+    type:'line',
+    data:{
+      labels:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+      datasets:[{
+        label:'Revenue (₹)',
+        data:[218000,195000,284000,267000,312000,298000,340000,null,null,null,null,null],
+        borderColor:'#10b981',backgroundColor:'rgba(16,185,129,0.1)',fill:true,tension:0.4,
+        pointBackgroundColor:'#10b981',pointRadius:4,pointHoverRadius:6,spanGaps:false
+      }]
+    },
+    options:{responsive:true,plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{beginAtZero:false,ticks:{callback:v=>'₹'+(v/1000).toFixed(0)+'K'}}}}
+  });
+}
+
+function switchPeriod(btn, period) {
+  document.querySelectorAll('.period-tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  const datasets = {
+    '7d':[[12,19,8,25,14,9,17],[8,15,6,20,12,7,13],'Mon,Tue,Wed,Thu,Fri,Sat,Sun'],
+    '1m':[[45,62,38,71,55,48,67,52,59,43,68,55,72,61,48,57,64,71,49,55,60,38,72,65,50,57,43,68,54,49],[38,50,31,62,44,40,55,44,50,37,59,48,61,52,40,48,55,62,41,47,51,32,63,56,43,49,36,58,46,42],'1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30'],
+    '3m':[[180,195,210,225,215,230,245,238,260,255,270,285],[155,168,182,194,185,198,211,205,224,218,232,248],'Jan W1,Jan W2,Jan W3,Jan W4,Feb W1,Feb W2,Feb W3,Feb W4,Mar W1,Mar W2,Mar W3,Mar W4']
+  };
+  const [adm, dis, labs] = datasets[period];
+  admChart.data.labels = labs.split(',');
+  admChart.data.datasets[0].data = adm;
+  admChart.data.datasets[1].data = dis;
+  admChart.update();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings – MediCore HMS</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+<script src="../js/mock-db.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+(async()=>{
+  const auth=await requireAuth();if(!auth)return;
+  const user=MockAuth.getUser();
+  document.getElementById('app').innerHTML=renderLayout('Settings','settings')+`
+  <div class="page-content fade-page">
+    <div class="page-header">
+      <div class="page-header-left"><h2>Settings</h2><p>Manage your account and system preferences</p></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:24px">
+
+      <!-- Profile Card -->
+      <div class="chart-card">
+        <div class="chart-card-header"><div class="chart-card-title">👤 Profile Information</div></div>
+        <div style="display:flex;align-items:center;gap:16px;margin-bottom:24px">
+          <div style="width:70px;height:70px;border-radius:20px;background:linear-gradient(135deg,var(--primary),var(--secondary));display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#fff" id="profileAvatar">${getInitials(user?.full_name||'U')}</div>
+          <div>
+            <div style="font-size:18px;font-weight:700" id="profileName">${user?.full_name||'User'}</div>
+            <div style="font-size:13px;color:var(--text-muted)">${user?.email||''}</div>
+            <span class="badge badge-info" style="margin-top:4px">${user?.role||'admin'}</span>
+          </div>
+        </div>
+        <div class="form-group"><label>Full Name</label><input class="form-control" id="settName" value="${user?.full_name||''}"></div>
+        <div class="form-group"><label>Email</label><input type="email" class="form-control" id="settEmail" value="${user?.email||''}" readonly style="opacity:.7"></div>
+        <div class="form-group"><label>Department</label><input class="form-control" id="settDept" value="${user?.department||'Administration'}"></div>
+        <button class="btn btn-primary" style="width:100%" onclick="saveProfile()">💾 Save Profile</button>
+      </div>
+
+      <!-- Appearance -->
+      <div class="chart-card">
+        <div class="chart-card-header"><div class="chart-card-title">🎨 Appearance</div></div>
+        <div style="margin-bottom:20px">
+          <div style="font-size:13px;font-weight:600;margin-bottom:12px;color:var(--text-secondary)">Color Theme</div>
+          <div style="display:flex;gap:10px">
+            <div onclick="setTheme('dark')" style="flex:1;padding:16px;border-radius:12px;border:2px solid var(--border);cursor:pointer;text-align:center;transition:.2s" id="darkThemeBtn">
+              <div style="font-size:24px">🌙</div>
+              <div style="font-size:13px;font-weight:600;margin-top:6px">Dark</div>
+            </div>
+            <div onclick="setTheme('light')" style="flex:1;padding:16px;border-radius:12px;border:2px solid var(--border);cursor:pointer;text-align:center;transition:.2s" id="lightThemeBtn">
+              <div style="font-size:24px">☀️</div>
+              <div style="font-size:13px;font-weight:600;margin-top:6px">Light</div>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px;background:var(--bg-input);border-radius:12px;margin-bottom:12px">
+          <div><div style="font-weight:600;font-size:14px">Compact Mode</div><div style="font-size:12px;color:var(--text-muted)">Reduce spacing in tables</div></div>
+          <label class="toggle-switch" style="position:relative;width:44px;height:24px;cursor:pointer">
+            <input type="checkbox" id="compactMode" style="opacity:0;width:0;height:0" onchange="toggleCompact(this)">
+            <span style="position:absolute;inset:0;background:var(--bg-input);border:1px solid var(--border);border-radius:12px;transition:.2s" id="toggleTrack"></span>
+            <span id="toggleThumb" style="position:absolute;left:3px;top:3px;width:18px;height:18px;background:var(--text-muted);border-radius:50%;transition:.2s"></span>
+          </label>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px;background:var(--bg-input);border-radius:12px">
+          <div><div style="font-weight:600;font-size:14px">Animations</div><div style="font-size:12px;color:var(--text-muted)">Page transitions and effects</div></div>
+          <label class="toggle-switch" style="position:relative;width:44px;height:24px;cursor:pointer">
+            <input type="checkbox" id="animations" checked style="opacity:0;width:0;height:0">
+            <span style="position:absolute;inset:0;background:linear-gradient(135deg,var(--primary),var(--secondary));border-radius:12px;transition:.2s"></span>
+            <span style="position:absolute;right:3px;top:3px;width:18px;height:18px;background:#fff;border-radius:50%;transition:.2s"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Security -->
+      <div class="chart-card">
+        <div class="chart-card-header"><div class="chart-card-title">🔐 Security</div></div>
+        <div class="form-group"><label>Current Password</label><input type="password" class="form-control" id="currPass" placeholder="••••••••"></div>
+        <div class="form-group"><label>New Password</label><input type="password" class="form-control" id="newPass" placeholder="Min. 6 characters"></div>
+        <div class="form-group"><label>Confirm New Password</label><input type="password" class="form-control" id="confPass" placeholder="Repeat new password"></div>
+        <button class="btn btn-secondary" style="width:100%" onclick="changePassword()">🔒 Update Password</button>
+        <div style="margin-top:16px;padding:14px;background:rgba(14,165,233,.08);border-radius:12px;font-size:13px">
+          <div style="font-weight:600;margin-bottom:4px">👤 Signed in as</div>
+          <div style="color:var(--text-secondary)">${user?.email||'demo@medicore.com'}</div>
+          <div style="color:var(--text-muted);font-size:12px;margin-top:2px">Role: ${user?.role||'admin'} • Department: ${user?.department||'Administration'}</div>
+        </div>
+      </div>
+
+      <!-- Data Management -->
+      <div class="chart-card">
+        <div class="chart-card-header"><div class="chart-card-title">🗄️ Data Management</div></div>
+        <div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">Manage system data stored in this browser session.</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <button class="btn btn-secondary" style="width:100%;text-align:left;justify-content:flex-start;gap:10px" onclick="exportAll()">📥 Export All Data (JSON)</button>
+          <button class="btn btn-secondary" style="width:100%;text-align:left;justify-content:flex-start;gap:10px" onclick="resetData()">🔄 Reset to Demo Data</button>
+          <button class="btn btn-danger" style="width:100%;text-align:left;justify-content:flex-start;gap:10px" onclick="clearSession()">🚪 Sign Out of All Devices</button>
+        </div>
+        <div style="margin-top:16px;padding:12px;border:1px solid var(--border);border-radius:10px;font-size:12px;color:var(--text-muted)">
+          <div style="font-weight:600;margin-bottom:4px;color:var(--text-secondary)">ℹ️ Demo Mode Active</div>
+          All data is stored locally in your browser. Changes persist across sessions in this browser. No real backend is connected.
+        </div>
+      </div>
+
+    </div>
+  </div>`;
+
+  initCommon();
+  updateThemeBtns();
+})();
+
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  localStorage.setItem('hms-theme',t);
+  updateThemeBtns();
+  toast('Theme changed to '+t,'success');
+}
+function updateThemeBtns(){
+  const curr=document.documentElement.getAttribute('data-theme');
+  const d=document.getElementById('darkThemeBtn');const l=document.getElementById('lightThemeBtn');
+  if(!d||!l) return;
+  [d,l].forEach(b=>b.style.borderColor='var(--border)');
+  const active=curr==='dark'?d:l;
+  active.style.borderColor='var(--primary)';
+  active.style.background='rgba(14,165,233,.08)';
+}
+function saveProfile(){
+  const name=document.getElementById('settName').value.trim();
+  if(!name){toast('Name cannot be empty','warning');return;}
+  toast('Profile saved! (Demo mode — changes persist this session)','success');
+  document.getElementById('profileName').textContent=name;
+  document.getElementById('profileAvatar').textContent=getInitials(name);
+}
+function changePassword(){
+  const curr=document.getElementById('currPass').value;
+  const next=document.getElementById('newPass').value;
+  const conf=document.getElementById('confPass').value;
+  if(!curr||!next){toast('Please fill in all password fields','warning');return;}
+  if(next!==conf){toast('New passwords do not match','error');return;}
+  if(next.length<6){toast('Password must be at least 6 characters','warning');return;}
+  toast('Password updated! (Demo mode)','success');
+  ['currPass','newPass','confPass'].forEach(id=>document.getElementById(id).value='');
+}
+function toggleCompact(cb){toast(cb.checked?'Compact mode enabled':'Compact mode disabled','info');}
+function exportAll(){
+  const data={patients:MockDB.getAll('patients'),doctors:MockDB.getAll('doctors'),appointments:MockDB.getAll('appointments'),beds:MockDB.getAll('beds'),billing:MockDB.getAll('billing'),records:MockDB.getAll('records')};
+  const a=document.createElement('a');a.href='data:application/json,'+encodeURIComponent(JSON.stringify(data,null,2));a.download='medicore_data.json';a.click();
+  toast('Data exported!','success');
+}
+function resetData(){
+  confirm('Reset all data to demo defaults? This cannot be undone.',()=>{
+    ['patients','doctors','appointments','beds','billing','records','notifications','emergency'].forEach(t=>MockDB.resetTable(t));
+    toast('Data reset to demo defaults!','success');
+    setTimeout(()=>location.reload(),1000);
+  });
+}
+function clearSession(){
+  confirm('Sign out of all sessions?',()=>{
+    MockAuth.signOut();window.location.href='../login.html';
+  });
+}
+</script>
+</body>
+</html>

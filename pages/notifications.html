@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notifications – MediCore HMS</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+<script src="../js/mock-db.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+let notifs=[];
+(async()=>{
+  const auth=await requireAuth();if(!auth)return;
+  document.getElementById('app').innerHTML=renderLayout('Notifications','notifications')+`
+  <div class="page-content fade-page">
+    <div class="page-header">
+      <div class="page-header-left"><h2>Notifications</h2><p>System alerts and updates</p></div>
+      <div class="page-actions">
+        <button class="btn btn-secondary" onclick="markAllRead()">✅ Mark All Read</button>
+        <button class="btn btn-ghost" onclick="clearAll()">🗑 Clear All</button>
+      </div>
+    </div>
+    <div class="tab-row" style="margin-bottom:20px">
+      <button class="tab-btn active" onclick="filterNotifs('all',this)">All</button>
+      <button class="tab-btn" onclick="filterNotifs('unread',this)">Unread</button>
+      <button class="tab-btn" onclick="filterNotifs('critical',this)">Critical</button>
+      <button class="tab-btn" onclick="filterNotifs('success',this)">Positive</button>
+    </div>
+    <div id="notifList" style="display:flex;flex-direction:column;gap:10px"></div>
+  </div>`;
+
+  initCommon();
+  notifs=MockDB.getAll('notifications');
+  renderNotifs(notifs);
+})();
+
+const typeIcons={critical:'🚨',info:'ℹ️',success:'✅',warning:'⚠️',system:'🔧'};
+const typeColors={critical:'danger',info:'info',success:'success',warning:'warning',system:'muted'};
+
+function renderNotifs(data){
+  const container=document.getElementById('notifList');
+  if(!data.length){
+    container.innerHTML='<div class="empty-state"><div class="empty-icon">🔔</div><h3>No notifications</h3><p>You\'re all caught up!</p></div>';
+    return;
+  }
+  container.innerHTML=data.map(n=>`
+    <div class="glass-card" style="padding:16px 20px;border-radius:14px;opacity:${n.is_read?'.7':'1'};border-left:3px solid var(--${typeColors[n.type]||'primary'})" onclick="markRead('${n.id}')">
+      <div style="display:flex;align-items:flex-start;gap:14px">
+        <div style="width:42px;height:42px;border-radius:12px;background:${n.is_read?'var(--bg-input)':`rgba(var(--${typeColors[n.type]||'primary'}-rgb,14,165,233),.15)`};display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">${typeIcons[n.type]||'🔔'}</div>
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+            <div style="font-weight:700;font-size:14px">${n.title||''}</div>
+            ${!n.is_read?'<span style="width:8px;height:8px;background:var(--primary);border-radius:50%;display:inline-block"></span>':''}
+          </div>
+          <div style="font-size:13px;color:var(--text-secondary);margin-bottom:6px">${n.message||''}</div>
+          <div style="font-size:12px;color:var(--text-muted)">${formatDateTime(n.created_at)}</div>
+        </div>
+        <button style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;padding:2px" onclick="event.stopPropagation();deleteNotif('${n.id}')">✕</button>
+      </div>
+    </div>`).join('');
+}
+
+let currentFilter='all';
+function filterNotifs(f,btn){
+  currentFilter=f;
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
+  let filtered=notifs;
+  if(f==='unread') filtered=notifs.filter(n=>!n.is_read);
+  else if(f==='critical') filtered=notifs.filter(n=>n.type==='critical'||n.type==='warning');
+  else if(f==='success') filtered=notifs.filter(n=>n.type==='success');
+  renderNotifs(filtered);
+}
+
+async function markRead(id){
+  if(notifs.find(n=>n.id===id)?.is_read) return;
+  const api=await MockDB.from('notifications');await api.update(id,{is_read:true});
+  notifs=MockDB.getAll('notifications');filterNotifs(currentFilter,document.querySelector('.tab-btn.active'));
+}
+
+async function markAllRead(){
+  for(const n of notifs.filter(n=>!n.is_read)){
+    const api=await MockDB.from('notifications');await api.update(n.id,{is_read:true});
+  }
+  notifs=MockDB.getAll('notifications');renderNotifs(notifs);toast('All notifications marked as read','success');
+}
+
+async function deleteNotif(id){
+  const api=await MockDB.from('notifications');await api.delete(id);
+  notifs=MockDB.getAll('notifications');filterNotifs(currentFilter,document.querySelector('.tab-btn.active'));
+}
+
+function clearAll(){
+  confirm('Clear all notifications?',async()=>{
+    localStorage.removeItem('hms_notifications');
+    notifs=[];renderNotifs([]);toast('All notifications cleared','info');
+  });
+}
+</script>
+</body>
+</html>

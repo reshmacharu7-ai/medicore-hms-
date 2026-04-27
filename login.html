@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediCore HMS — Sign In</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:linear-gradient(135deg,#050d1a 0%,#091428 50%,#050d1a 100%);
+  --glass:rgba(255,255,255,0.04);--glass-border:rgba(255,255,255,0.08);
+  --text:#f0f9ff;--text-sec:#94a3b8;--text-muted:#64748b;
+  --primary:#0ea5e9;--secondary:#10b981;
+  --grad:linear-gradient(135deg,#0ea5e9,#10b981);
+  --input-bg:rgba(255,255,255,0.06);--input-border:rgba(255,255,255,0.1);
+}
+[data-theme="light"]{
+  --bg:linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 50%,#ecfdf5 100%);
+  --glass:rgba(255,255,255,0.85);--glass-border:rgba(14,165,233,0.2);
+  --text:#0f172a;--text-sec:#475569;--text-muted:#94a3b8;
+  --input-bg:rgba(14,165,233,0.06);--input-border:rgba(14,165,233,0.2);
+}
+body{font-family:'Outfit',sans-serif;min-height:100vh;background:var(--bg);color:var(--text);display:flex;align-items:center;justify-content:center;padding:20px;position:relative;overflow:hidden}
+.orb{position:fixed;border-radius:50%;pointer-events:none;filter:blur(100px);opacity:.2}
+.orb1{width:600px;height:600px;background:radial-gradient(#0ea5e9,transparent);top:-200px;right:-150px}
+.orb2{width:500px;height:500px;background:radial-gradient(#10b981,transparent);bottom:-150px;left:-150px}
+.orb3{width:350px;height:350px;background:radial-gradient(#8b5cf6,transparent);top:40%;left:45%;transform:translate(-50%,-50%)}
+.theme-btn{position:fixed;top:20px;right:20px;z-index:100;background:var(--glass);border:1px solid var(--glass-border);color:var(--text);padding:9px 18px;border-radius:50px;cursor:pointer;font-size:14px;font-family:'Outfit',sans-serif;transition:.3s;backdrop-filter:blur(12px)}
+.theme-btn:hover{background:var(--grad);color:#fff;border-color:transparent}
+.wrap{width:100%;max-width:480px;position:relative;z-index:10;animation:fadeUp .5s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+.logo{text-align:center;margin-bottom:28px}
+.logo-icon{width:72px;height:72px;background:var(--grad);border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:34px;margin:0 auto 14px;box-shadow:0 0 50px rgba(14,165,233,.35)}
+.logo h1{font-size:30px;font-weight:800;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.logo p{color:var(--text-sec);font-size:13px;margin-top:4px}
+.card{background:var(--glass);backdrop-filter:blur(24px);border:1px solid var(--glass-border);border-radius:28px;padding:36px;box-shadow:0 30px 60px rgba(0,0,0,.3)}
+.tabs{display:flex;background:rgba(0,0,0,.2);border-radius:14px;padding:4px;margin-bottom:28px;gap:4px}
+[data-theme="light"] .tabs{background:rgba(14,165,233,.08)}
+.tab{flex:1;padding:11px;text-align:center;border-radius:11px;cursor:pointer;font-size:14px;font-weight:600;color:var(--text-sec);transition:.25s;border:none;background:transparent;font-family:'Outfit',sans-serif}
+.tab.active{background:var(--grad);color:#fff;box-shadow:0 4px 16px rgba(14,165,233,.3)}
+.form-title{font-size:21px;font-weight:700;margin-bottom:5px}
+.form-sub{color:var(--text-sec);font-size:13px;margin-bottom:24px}
+.form-group{margin-bottom:17px}
+.form-group label{display:block;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:7px}
+.iw{position:relative}
+.iw .icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:16px;pointer-events:none}
+.iw input,.iw select{width:100%;padding:12px 14px 12px 44px;background:var(--input-bg);border:1px solid var(--input-border);border-radius:13px;color:var(--text);font-size:15px;font-family:'Outfit',sans-serif;transition:.2s;outline:none}
+.iw input:focus,.iw select:focus{border-color:var(--primary);background:rgba(14,165,233,.08);box-shadow:0 0 0 3px rgba(14,165,233,.15)}
+.iw input::placeholder{color:var(--text-muted)}
+.eye-btn{position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.forgot{text-align:right;margin-bottom:16px;margin-top:-8px}
+.forgot a{font-size:13px;color:var(--primary);cursor:pointer}
+.btn{width:100%;padding:14px;border-radius:14px;border:none;background:var(--grad);color:#fff;font-size:16px;font-weight:700;cursor:pointer;transition:.25s;font-family:'Outfit',sans-serif;box-shadow:0 6px 24px rgba(14,165,233,.3)}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(14,165,233,.4)}
+.btn:active{transform:translateY(0)}
+.btn:disabled{opacity:.65;cursor:not-allowed;transform:none}
+.divider{display:flex;align-items:center;gap:12px;margin:20px 0;color:var(--text-muted);font-size:13px}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--glass-border)}
+.demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.demo-chip{padding:11px;border-radius:12px;border:1px solid var(--glass-border);background:var(--input-bg);cursor:pointer;font-family:'Outfit',sans-serif;font-size:13px;font-weight:500;color:var(--text-sec);transition:.2s;display:flex;align-items:center;gap:9px}
+.demo-chip:hover{border-color:var(--primary);color:var(--primary);background:rgba(14,165,233,.08)}
+.demo-chip .dc-ico{font-size:20px;flex-shrink:0}
+.dc-info small{display:block;font-size:11px;color:var(--text-muted);margin-top:1px}
+.alert{padding:11px 14px;border-radius:12px;font-size:13px;margin-bottom:14px;display:none;align-items:center;gap:8px}
+.alert.error{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);color:#ef4444}
+.alert.success{background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.2);color:#10b981}
+.alert.show{display:flex}
+.features{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:24px}
+.feature{font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:5px}
+.feature::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--secondary);display:inline-block}
+</style>
+</head>
+<body>
+<div class="orb orb1"></div><div class="orb orb2"></div><div class="orb orb3"></div>
+<button class="theme-btn" id="themeBtn">🌙 Dark</button>
+<div class="wrap">
+  <div class="logo">
+    <div class="logo-icon">🏥</div>
+    <h1>MediCore HMS</h1>
+    <p>Intelligent Hospital Management System</p>
+  </div>
+  <div class="card">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('login')">Sign In</button>
+      <button class="tab" onclick="switchTab('signup')">Register</button>
+    </div>
+    <div id="loginForm">
+      <div class="form-title">Welcome Back 👋</div>
+      <div class="form-sub">Sign in to access your dashboard</div>
+      <div class="alert error" id="loginErr"></div>
+      <div class="alert success" id="loginOk"></div>
+      <div class="form-group">
+        <label>Email Address</label>
+        <div class="iw"><span class="icon">📧</span><input type="email" id="loginEmail" placeholder="admin@medicore.com" autocomplete="email"></div>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <div class="iw"><span class="icon">🔒</span><input type="password" id="loginPass" placeholder="Enter password" autocomplete="current-password"><button class="eye-btn" onclick="togglePwd('loginPass',this)">👁</button></div>
+      </div>
+      <div class="forgot"><a onclick="forgotPwd()">Forgot password?</a></div>
+      <button class="btn" id="loginBtn" onclick="handleLogin()">Sign In →</button>
+      <div class="divider">Quick Demo Login</div>
+      <div class="demo-grid">
+        <div class="demo-chip" onclick="quickLogin('admin@medicore.com','admin123')"><span class="dc-ico">👑</span><div class="dc-info">Admin<small>Full access</small></div></div>
+        <div class="demo-chip" onclick="quickLogin('doctor@medicore.com','doctor123')"><span class="dc-ico">👨‍⚕️</span><div class="dc-info">Doctor<small>Clinical view</small></div></div>
+        <div class="demo-chip" onclick="quickLogin('reception@medicore.com','reception123')"><span class="dc-ico">🏥</span><div class="dc-info">Reception<small>Front desk</small></div></div>
+        <div class="demo-chip" onclick="quickLogin('patient@medicore.com','patient123')"><span class="dc-ico">🧑</span><div class="dc-info">Patient<small>Self portal</small></div></div>
+      </div>
+    </div>
+    <div id="signupForm" style="display:none">
+      <div class="form-title">Create Account ✨</div>
+      <div class="form-sub">Register as a new staff member or patient</div>
+      <div class="alert error" id="signupErr"></div>
+      <div class="alert success" id="signupOk"></div>
+      <div class="form-row">
+        <div class="form-group" style="margin:0"><label>First Name</label><div class="iw"><span class="icon">👤</span><input type="text" id="signupFirst" placeholder="Jane"></div></div>
+        <div class="form-group" style="margin:0"><label>Last Name</label><div class="iw"><span class="icon">👤</span><input type="text" id="signupLast" placeholder="Smith"></div></div>
+      </div>
+      <div class="form-group" style="margin-top:17px">
+        <label>Email</label>
+        <div class="iw"><span class="icon">📧</span><input type="email" id="signupEmail" placeholder="you@hospital.com"></div>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <div class="iw"><span class="icon">🔒</span><input type="password" id="signupPass" placeholder="Min. 6 characters"><button class="eye-btn" onclick="togglePwd('signupPass',this)">👁</button></div>
+      </div>
+      <div class="form-group">
+        <label>Role</label>
+        <div class="iw"><span class="icon">🎭</span>
+          <select id="signupRole"><option value="patient">Patient</option><option value="receptionist">Receptionist</option><option value="doctor">Doctor</option><option value="nurse">Nurse</option><option value="admin">Admin</option></select>
+        </div>
+      </div>
+      <button class="btn" id="signupBtn" onclick="handleSignup()">Create Account →</button>
+    </div>
+  </div>
+  <div class="features">
+    <div class="feature">HIPAA Compliant</div>
+    <div class="feature">Real-time Updates</div>
+    <div class="feature">Multi-role Access</div>
+    <div class="feature">Secure Mock Data</div>
+  </div>
+</div>
+<script src="js/mock-db.js"></script>
+<script>
+(function(){
+  const t=localStorage.getItem('hms-theme')||'dark';
+  document.documentElement.setAttribute('data-theme',t);
+  document.getElementById('themeBtn').textContent=t==='dark'?'🌙 Dark':'☀️ Light';
+  const s=MockAuth.getSession();
+  if(s) window.location.href='pages/dashboard.html';
+})();
+
+document.getElementById('themeBtn').addEventListener('click',()=>{
+  const c=document.documentElement.getAttribute('data-theme');
+  const n=c==='dark'?'light':'dark';
+  document.documentElement.setAttribute('data-theme',n);
+  localStorage.setItem('hms-theme',n);
+  document.getElementById('themeBtn').textContent=n==='dark'?'🌙 Dark':'☀️ Light';
+});
+
+let currentTab='login';
+function switchTab(t){
+  currentTab=t;
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',(i===0&&t==='login')||(i===1&&t==='signup')));
+  document.getElementById('loginForm').style.display=t==='login'?'block':'none';
+  document.getElementById('signupForm').style.display=t==='signup'?'block':'none';
+  clearAlerts();
+}
+function clearAlerts(){ document.querySelectorAll('.alert').forEach(a=>a.classList.remove('show')); }
+function showAlert(id,msg,type='error'){
+  clearAlerts();
+  const el=document.getElementById(id);
+  el.textContent=(type==='error'?'❌ ':'✅ ')+msg;
+  el.className=`alert ${type} show`;
+}
+function togglePwd(id,btn){
+  const inp=document.getElementById(id);
+  inp.type=inp.type==='password'?'text':'password';
+  btn.textContent=inp.type==='text'?'🙈':'👁';
+}
+async function handleLogin(){
+  const email=document.getElementById('loginEmail').value.trim();
+  const pass=document.getElementById('loginPass').value;
+  if(!email||!pass){showAlert('loginErr','Please enter email and password');return;}
+  const btn=document.getElementById('loginBtn');
+  btn.disabled=true;btn.textContent='Signing in...';
+  try{
+    await MockAuth.signIn(email,pass);
+    showAlert('loginOk','Login successful! Redirecting...','success');
+    setTimeout(()=>window.location.href='pages/dashboard.html',600);
+  }catch(err){
+    btn.disabled=false;btn.textContent='Sign In →';
+    showAlert('loginErr',err.message||'Invalid email or password');
+  }
+}
+async function quickLogin(email,pass){
+  document.getElementById('loginEmail').value=email;
+  document.getElementById('loginPass').value=pass;
+  await handleLogin();
+}
+async function handleSignup(){
+  const first=document.getElementById('signupFirst').value.trim();
+  const last=document.getElementById('signupLast').value.trim();
+  const email=document.getElementById('signupEmail').value.trim();
+  const pass=document.getElementById('signupPass').value;
+  const role=document.getElementById('signupRole').value;
+  if(!first||!last||!email||!pass){showAlert('signupErr','Please fill all fields');return;}
+  if(pass.length<6){showAlert('signupErr','Password must be at least 6 characters');return;}
+  const btn=document.getElementById('signupBtn');
+  btn.disabled=true;btn.textContent='Creating account...';
+  try{
+    await MockAuth.signUp(email,pass,first+' '+last,role);
+    showAlert('signupOk','Account created! Redirecting...','success');
+    setTimeout(()=>window.location.href='pages/dashboard.html',800);
+  }catch(err){
+    btn.disabled=false;btn.textContent='Create Account →';
+    showAlert('signupErr',err.message||'Signup failed');
+  }
+}
+function forgotPwd(){
+  const email=document.getElementById('loginEmail').value.trim();
+  if(!email){showAlert('loginErr','Enter your email address first');return;}
+  showAlert('loginOk','Password reset email sent to '+email+' (demo mode)','success');
+}
+document.addEventListener('keydown',e=>{if(e.key==='Enter') currentTab==='login'?handleLogin():handleSignup();});
+</script>
+</body>
+</html>

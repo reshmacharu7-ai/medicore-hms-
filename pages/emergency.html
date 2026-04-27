@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Emergency – MediCore HMS</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    .emg-card{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:20px;transition:.2s;cursor:pointer}
+    .emg-card:hover{background:var(--bg-card-hover);transform:translateY(-2px);box-shadow:0 8px 24px var(--shadow)}
+    .emg-card.critical{border-left:4px solid var(--danger);animation:critPulse 2s ease infinite}
+    .emg-card.high{border-left:4px solid var(--warning)}
+    .emg-card.medium{border-left:4px solid var(--primary)}
+    .emg-card.low{border-left:4px solid var(--secondary)}
+    @keyframes critPulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0.15)}}
+    .severity-badge{padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;text-transform:uppercase}
+    .severity-critical{background:rgba(239,68,68,.15);color:#ef4444}
+    .severity-high{background:rgba(245,158,11,.15);color:#f59e0b}
+    .severity-medium{background:rgba(14,165,233,.15);color:#0ea5e9}
+    .severity-low{background:rgba(16,185,129,.15);color:#10b981}
+    .alert-banner{padding:14px 20px;border-radius:14px;border:1px solid rgba(239,68,68,.3);background:rgba(239,68,68,.08);color:#ef4444;display:flex;align-items:center;gap:12px;margin-bottom:24px;animation:critPulse 2s ease infinite}
+  </style>
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+<script src="../js/mock-db.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+let emergencies=[];
+(async()=>{
+  const auth=await requireAuth();if(!auth)return;
+  document.getElementById('app').innerHTML=renderLayout('Emergency','emergency')+`
+  <div class="page-content fade-page">
+    <div id="critBanner" class="alert-banner" style="display:none">
+      🚨 <strong>CRITICAL ALERT:</strong> <span id="critMsg">Critical patients need immediate attention</span>
+    </div>
+    <div class="page-header">
+      <div class="page-header-left"><h2>🚑 Emergency Department</h2><p>Real-time emergency case management</p></div>
+      <div class="page-actions">
+        <button class="btn btn-danger" onclick="openModal('emergModal')">🚨 New Emergency</button>
+      </div>
+    </div>
+    <div class="stats-grid" style="margin-bottom:24px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+      <div class="stat-card red"><div class="stat-icon">🚑</div><div class="stat-info"><div class="stat-value" id="eTotal">0</div><div class="stat-label">Active Cases</div></div></div>
+      <div class="stat-card orange"><div class="stat-icon">🔴</div><div class="stat-info"><div class="stat-value" id="eCrit">0</div><div class="stat-label">Critical</div></div></div>
+      <div class="stat-card purple"><div class="stat-icon">🟡</div><div class="stat-info"><div class="stat-value" id="eHigh">0</div><div class="stat-label">High Priority</div></div></div>
+      <div class="stat-card green"><div class="stat-icon">✅</div><div class="stat-info"><div class="stat-value" id="eStable">0</div><div class="stat-label">Stable</div></div></div>
+    </div>
+    <div id="emergGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px"></div>
+  </div>
+
+  <div class="modal-overlay" id="emergModal">
+    <div class="modal">
+      <div class="modal-header"><h3>🚨 New Emergency Case</h3><button class="modal-close">✕</button></div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group"><label>Patient Name *</label><input class="form-control" id="eName" placeholder="Patient name" required></div>
+          <div class="form-group"><label>Age</label><input type="number" class="form-control" id="eAge" placeholder="35" min="0"></div>
+        </div>
+        <div class="form-group"><label>Condition / Complaint *</label><input class="form-control" id="eCondition" placeholder="e.g. Chest pain, Road accident..." required></div>
+        <div class="form-row">
+          <div class="form-group"><label>Severity *</label>
+            <select class="form-control" id="eSeverity"><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+          </div>
+          <div class="form-group"><label>Status</label>
+            <select class="form-control" id="eStatus"><option value="triage">Triage</option><option value="admitted">Admitted</option><option value="stable">Stable</option><option value="discharged">Discharged</option></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Assigned Doctor</label><select class="form-control" id="eDoctor"><option value="">Select doctor...</option></select></div>
+          <div class="form-group"><label>Bed/Room</label><input class="form-control" id="eBed" placeholder="ICU-01 or ER-Room-2"></div>
+        </div>
+        <div class="form-group"><label>Notes</label><textarea class="form-control" id="eNotes" rows="2" placeholder="Initial assessment, vital signs..."></textarea></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('emergModal')">Cancel</button>
+        <button class="btn btn-danger" onclick="saveEmerg()">🚨 Register Emergency</button>
+      </div>
+    </div>
+  </div>`;
+
+  initCommon();
+  emergencies=MockDB.getAll('emergency');
+  const doctors=MockDB.getAll('doctors');
+  document.getElementById('eDoctor').innerHTML='<option value="">Select doctor...</option>'+doctors.map(d=>`<option value="${d.name}">${d.name}</option>`).join('');
+  renderEmergencies();
+})();
+
+function renderEmergencies(){
+  const crit=emergencies.filter(e=>e.severity==='critical').length;
+  const high=emergencies.filter(e=>e.severity==='high').length;
+  const stable=emergencies.filter(e=>e.status==='stable').length;
+  animateCounter(document.getElementById('eTotal'),emergencies.length);
+  animateCounter(document.getElementById('eCrit'),crit);
+  animateCounter(document.getElementById('eHigh'),high);
+  animateCounter(document.getElementById('eStable'),stable);
+  if(crit>0){
+    document.getElementById('critBanner').style.display='flex';
+    document.getElementById('critMsg').textContent=`${crit} critical patient(s) require immediate attention!`;
+  }
+  const grid=document.getElementById('emergGrid');
+  if(emergencies.length===0){
+    grid.innerHTML='<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">🏥</div><h3>No active emergencies</h3><p>Emergency department is clear</p></div>';
+    return;
+  }
+  const order={critical:0,high:1,medium:2,low:3};
+  const sorted=[...emergencies].sort((a,b)=>(order[a.severity]||3)-(order[b.severity]||3));
+  grid.innerHTML=sorted.map(e=>`
+    <div class="emg-card ${e.severity||'medium'}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
+        <div>
+          <div style="font-weight:700;font-size:16px">${e.patient_name||'Unknown'}</div>
+          <div style="font-size:13px;color:var(--text-muted)">Age: ${e.age||'—'} • ${e.time||'Now'}</div>
+        </div>
+        <span class="severity-badge severity-${e.severity||'medium'}">${e.severity||'medium'}</span>
+      </div>
+      <div style="padding:10px;background:var(--bg-input);border-radius:10px;margin-bottom:12px">
+        <div style="font-size:13px;font-weight:600">🏥 ${e.condition||'—'}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;margin-bottom:14px">
+        <div style="color:var(--text-muted)">Doctor:<br><span style="color:var(--text-primary);font-weight:600">${e.doctor||'Unassigned'}</span></div>
+        <div style="color:var(--text-muted)">Bed:<br><span style="color:var(--text-primary);font-weight:600">${e.bed||'Not allocated'}</span></div>
+        <div style="color:var(--text-muted)">Status:<br><span class="badge badge-${e.status==='stable'?'success':e.status==='admitted'?'info':'warning'}" style="font-size:11px">${e.status||'triage'}</span></div>
+      </div>
+      ${e.notes?`<div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;padding:8px;background:var(--bg-input);border-radius:8px">${e.notes}</div>`:''}
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-sm btn-success" style="flex:1" onclick="updateEStatus('${e.id}','stable')">✅ Stable</button>
+        <button class="btn btn-sm btn-secondary" style="flex:1" onclick="updateEStatus('${e.id}','discharged')">🚪 Discharge</button>
+        <button class="btn btn-sm btn-danger btn-icon" onclick="removeEmerg('${e.id}')">🗑</button>
+      </div>
+    </div>`).join('');
+}
+
+async function saveEmerg(){
+  const name=document.getElementById('eName').value.trim();
+  const cond=document.getElementById('eCondition').value.trim();
+  if(!name||!cond){toast('Name and condition are required','warning');return;}
+  const row={id:'e_'+Date.now(),patient_name:name,age:parseInt(document.getElementById('eAge').value)||null,condition:cond,severity:document.getElementById('eSeverity').value,status:document.getElementById('eStatus').value,doctor:document.getElementById('eDoctor').value||'Unassigned',bed:document.getElementById('eBed').value||null,notes:document.getElementById('eNotes').value,time:new Date().toTimeString().slice(0,5)};
+  const api=await MockDB.from('emergency');await api.insert(row);
+  emergencies=MockDB.getAll('emergency');closeModal('emergModal');renderEmergencies();toast('Emergency case registered!','warning');
+}
+async function updateEStatus(id,status){
+  const api=await MockDB.from('emergency');await api.update(id,{status});
+  emergencies=MockDB.getAll('emergency');renderEmergencies();toast(`Case updated to ${status}`,'success');
+}
+async function removeEmerg(id){
+  confirm('Remove this emergency case from the active list?',async()=>{
+    const api=await MockDB.from('emergency');await api.delete(id);
+    emergencies=MockDB.getAll('emergency');renderEmergencies();toast('Case removed','info');
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Patients – MediCore HMS</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+<script src="../js/mock-db.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+let patients = [], pPag;
+(async () => {
+  const auth = await requireAuth(); if (!auth) return;
+  document.getElementById('app').innerHTML = renderLayout('Patients','patients') + `
+  <div class="page-content fade-page">
+    <div class="page-header">
+      <div class="page-header-left"><h2>Patient Management</h2><p>Register and manage all patients</p></div>
+      <div class="page-actions">
+        <button class="btn btn-secondary" onclick="exportPatients()">📥 Export CSV</button>
+        <button class="btn btn-primary" onclick="openAddModal()">➕ Add Patient</button>
+      </div>
+    </div>
+    <div class="stats-grid" style="margin-bottom:24px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+      <div class="stat-card blue"><div class="stat-icon">🧑</div><div class="stat-info"><div class="stat-value" id="cntAll">0</div><div class="stat-label">Total Patients</div></div></div>
+      <div class="stat-card green"><div class="stat-icon">✅</div><div class="stat-info"><div class="stat-value" id="cntActive">0</div><div class="stat-label">Active</div></div></div>
+      <div class="stat-card red"><div class="stat-icon">🛏️</div><div class="stat-info"><div class="stat-value" id="cntAdmit">0</div><div class="stat-label">Admitted</div></div></div>
+      <div class="stat-card orange"><div class="stat-icon">🏠</div><div class="stat-info"><div class="stat-value" id="cntDisch">0</div><div class="stat-label">Discharged</div></div></div>
+    </div>
+    <div class="table-wrap">
+      <div class="table-header">
+        <div class="table-title">All Patients</div>
+        <div class="table-filters">
+          <div class="search-input"><span>🔍</span><input type="text" id="searchP" placeholder="Search patients..." oninput="searchPatients(this.value)"></div>
+          <select class="filter-select" onchange="filterP(this.value,'status')"><option value="">All Status</option><option value="active">Active</option><option value="admitted">Admitted</option><option value="discharged">Discharged</option><option value="emergency">Emergency</option></select>
+          <select class="filter-select" onchange="filterP(this.value,'gender')"><option value="">All Gender</option><option value="male">Male</option><option value="female">Female</option></select>
+        </div>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Patient</th><th>Age/Gender</th><th>Contact</th><th>Blood</th><th>Medical History</th><th>Status</th><th>Registered</th><th>Actions</th></tr></thead>
+        <tbody id="patientsTable"></tbody>
+      </table></div>
+      <div class="pagination" id="patPag"><div class="pagination-info"></div><div class="pagination-controls"></div></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="patientModal">
+    <div class="modal">
+      <div class="modal-header"><h3 id="patModalTitle">Add Patient</h3><button class="modal-close">✕</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="editPatId">
+        <div class="form-row">
+          <div class="form-group"><label>Full Name *</label><input class="form-control" id="patName" placeholder="John Doe" required></div>
+          <div class="form-group"><label>Age *</label><input type="number" class="form-control" id="patAge" placeholder="25" min="0" max="150" required></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Gender</label>
+            <select class="form-control" id="patGender"><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select>
+          </div>
+          <div class="form-group"><label>Blood Group</label>
+            <select class="form-control" id="patBlood"><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Phone</label><input class="form-control" id="patPhone" placeholder="+91-9876543210"></div>
+          <div class="form-group"><label>Email</label><input type="email" class="form-control" id="patEmail" placeholder="patient@email.com"></div>
+        </div>
+        <div class="form-group"><label>Address</label><input class="form-control" id="patAddress" placeholder="Street, City, State"></div>
+        <div class="form-group"><label>Emergency Contact</label><input class="form-control" id="patEmContact" placeholder="+91-9876543210"></div>
+        <div class="form-row">
+          <div class="form-group"><label>Medical History</label><textarea class="form-control" id="patHistory" rows="2" placeholder="Past conditions..."></textarea></div>
+          <div class="form-group"><label>Allergies</label><textarea class="form-control" id="patAllergies" rows="2" placeholder="Known allergies..."></textarea></div>
+        </div>
+        <div class="form-group"><label>Status</label>
+          <select class="form-control" id="patStatus"><option value="active">Active</option><option value="admitted">Admitted</option><option value="discharged">Discharged</option><option value="emergency">Emergency</option></select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('patientModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="savePatient()">💾 Save Patient</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="viewPatModal">
+    <div class="modal" style="max-width:600px">
+      <div class="modal-header"><h3>Patient Details</h3><button class="modal-close">✕</button></div>
+      <div class="modal-body" id="viewPatContent"></div>
+      <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('viewPatModal')">Close</button></div>
+    </div>
+  </div>`;
+
+  initCommon();
+  patients = MockDB.getAll('patients');
+  renderStats();
+  pPag = new Paginator({ id:'pat', data:patients, perPage:10, tableBody:document.getElementById('patientsTable'), paginationEl:document.getElementById('patPag'), renderRow });
+})();
+
+function renderStats() {
+  animateCounter(document.getElementById('cntAll'), patients.length);
+  animateCounter(document.getElementById('cntActive'), patients.filter(p=>p.status==='active').length);
+  animateCounter(document.getElementById('cntAdmit'), patients.filter(p=>p.status==='admitted').length);
+  animateCounter(document.getElementById('cntDisch'), patients.filter(p=>p.status==='discharged').length);
+}
+
+function renderRow(p) {
+  const statusMap={active:'success',admitted:'info',discharged:'warning',emergency:'danger'};
+  const grad = randomGradient(p.name);
+  return `<tr>
+    <td><div style="display:flex;align-items:center;gap:10px">
+      <div style="width:36px;height:36px;border-radius:50%;background:${grad};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;flex-shrink:0">${getInitials(p.name)}</div>
+      <div><div style="font-weight:600">${p.name}</div><div style="font-size:12px;color:var(--text-muted)">#PAT-${p.id?.slice(-4)?.toUpperCase()||'0001'}</div></div>
+    </div></td>
+    <td>${p.age||'—'} / ${(p.gender||'').charAt(0).toUpperCase()+(p.gender||'').slice(1)}</td>
+    <td><div>${p.phone||'—'}</div><div style="font-size:12px;color:var(--text-muted)">${p.email||''}</div></td>
+    <td><span class="badge badge-info">${p.blood_group||'—'}</span></td>
+    <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--text-secondary)">${p.medical_history||'None'}</td>
+    <td><span class="badge badge-${statusMap[p.status]||'info'}"><span class="badge-dot"></span>${p.status||'active'}</span></td>
+    <td style="font-size:13px">${formatDate(p.registered_date)}</td>
+    <td><div style="display:flex;gap:6px">
+      <button class="btn btn-sm btn-secondary btn-icon" onclick="viewPatient('${p.id}')" title="View">👁</button>
+      <button class="btn btn-sm btn-secondary btn-icon" onclick="editPatient('${p.id}')" title="Edit">✏️</button>
+      <button class="btn btn-sm btn-danger btn-icon" onclick="deletePatient('${p.id}')" title="Delete">🗑</button>
+    </div></td>
+  </tr>`;
+}
+
+function searchPatients(q) {
+  pPag?.filter(p => !q || p.name.toLowerCase().includes(q.toLowerCase()) || (p.phone||'').includes(q) || (p.email||'').toLowerCase().includes(q.toLowerCase()));
+}
+let statusF='', genderF='';
+function filterP(val, type) {
+  if(type==='status') statusF=val; else genderF=val;
+  pPag?.filter(p => (!statusF||p.status===statusF) && (!genderF||p.gender===genderF));
+}
+
+function openAddModal() {
+  document.getElementById('editPatId').value='';
+  document.getElementById('patModalTitle').textContent='Add Patient';
+  ['patName','patAge','patPhone','patEmail','patAddress','patEmContact','patHistory','patAllergies'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('patGender').value='male';
+  document.getElementById('patBlood').value='A+';
+  document.getElementById('patStatus').value='active';
+  openModal('patientModal');
+}
+
+function editPatient(id) {
+  const p = patients.find(x=>x.id===id); if(!p) return;
+  document.getElementById('editPatId').value=p.id;
+  document.getElementById('patModalTitle').textContent='Edit Patient';
+  document.getElementById('patName').value=p.name||'';
+  document.getElementById('patAge').value=p.age||'';
+  document.getElementById('patGender').value=p.gender||'male';
+  document.getElementById('patBlood').value=p.blood_group||'A+';
+  document.getElementById('patPhone').value=p.phone||'';
+  document.getElementById('patEmail').value=p.email||'';
+  document.getElementById('patAddress').value=p.address||'';
+  document.getElementById('patEmContact').value=p.emergency_contact||'';
+  document.getElementById('patHistory').value=p.medical_history||'';
+  document.getElementById('patAllergies').value=p.allergies||'';
+  document.getElementById('patStatus').value=p.status||'active';
+  openModal('patientModal');
+}
+
+function viewPatient(id) {
+  const p = patients.find(x=>x.id===id); if(!p) return;
+  const statusMap={active:'success',admitted:'info',discharged:'warning',emergency:'danger'};
+  document.getElementById('viewPatContent').innerHTML=`
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:24px">
+      <div style="width:64px;height:64px;border-radius:50%;background:${randomGradient(p.name)};display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#fff">${getInitials(p.name)}</div>
+      <div><h3 style="font-size:20px;font-weight:700">${p.name}</h3><span class="badge badge-${statusMap[p.status]||'info'}">${p.status||'active'}</span></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Age / Gender</div><div style="font-weight:600">${p.age||'—'} / ${p.gender||'—'}</div></div>
+      <div><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Blood Group</div><div style="font-weight:600">${p.blood_group||'—'}</div></div>
+      <div><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Phone</div><div style="font-weight:600">${p.phone||'—'}</div></div>
+      <div><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Email</div><div style="font-weight:600">${p.email||'—'}</div></div>
+      <div style="grid-column:span 2"><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Address</div><div style="font-weight:600">${p.address||'—'}</div></div>
+      <div><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Emergency Contact</div><div style="font-weight:600">${p.emergency_contact||'—'}</div></div>
+      <div><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Registered</div><div style="font-weight:600">${formatDate(p.registered_date)}</div></div>
+      <div style="grid-column:span 2"><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Medical History</div><div style="font-weight:600">${p.medical_history||'None'}</div></div>
+      <div style="grid-column:span 2"><div style="font-size:12px;color:var(--text-muted);text-transform:uppercase;margin-bottom:4px">Allergies</div><div style="font-weight:600">${p.allergies||'None known'}</div></div>
+    </div>`;
+  openModal('viewPatModal');
+}
+
+async function savePatient() {
+  const id = document.getElementById('editPatId').value;
+  const name = document.getElementById('patName').value.trim();
+  const age  = document.getElementById('patAge').value;
+  if(!name||!age){toast('Name and age are required','warning');return;}
+  const row = {
+    name, age:parseInt(age), gender:document.getElementById('patGender').value,
+    blood_group:document.getElementById('patBlood').value,
+    phone:document.getElementById('patPhone').value,
+    email:document.getElementById('patEmail').value,
+    address:document.getElementById('patAddress').value,
+    emergency_contact:document.getElementById('patEmContact').value,
+    medical_history:document.getElementById('patHistory').value,
+    allergies:document.getElementById('patAllergies').value,
+    status:document.getElementById('patStatus').value,
+    registered_date: id?patients.find(p=>p.id===id)?.registered_date:new Date().toISOString().split('T')[0]
+  };
+  const api = await MockDB.from('patients');
+  if(id){ await api.update(id,row); toast('Patient updated!','success'); }
+  else { row.id='p_'+Date.now(); await api.insert(row); toast('Patient added!','success'); }
+  closeModal('patientModal');
+  patients=MockDB.getAll('patients'); renderStats();
+  pPag.setData(patients);
+}
+
+function deletePatient(id) {
+  confirm('Delete this patient record? This cannot be undone.', async ()=>{
+    const api = await MockDB.from('patients'); await api.delete(id);
+    patients=MockDB.getAll('patients'); renderStats(); pPag.setData(patients);
+    toast('Patient deleted','warning');
+  });
+}
+
+function exportPatients() {
+  const rows = [['Name','Age','Gender','Blood Group','Phone','Email','Status','Registered']];
+  patients.forEach(p=>rows.push([p.name,p.age,p.gender,p.blood_group,p.phone,p.email,p.status,p.registered_date]));
+  const csv = rows.map(r=>r.join(',')).join('\n');
+  const a = document.createElement('a'); a.href='data:text/csv,'+encodeURIComponent(csv); a.download='patients.csv'; a.click();
+  toast('CSV exported!','success');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Medical Records – MediCore HMS</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+<script src="../js/mock-db.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+let records=[],patients=[],doctors=[],rPag;
+(async()=>{
+  const auth=await requireAuth();if(!auth)return;
+  document.getElementById('app').innerHTML=renderLayout('Medical Records','records')+`
+  <div class="page-content fade-page">
+    <div class="page-header">
+      <div class="page-header-left"><h2>Medical Records</h2><p>Patient diagnoses, prescriptions and files</p></div>
+      <div class="page-actions"><button class="btn btn-primary" onclick="openModal('recordModal')">➕ Add Record</button></div>
+    </div>
+    <div class="stats-grid" style="margin-bottom:24px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+      <div class="stat-card blue"><div class="stat-icon">📋</div><div class="stat-info"><div class="stat-value" id="rTotal">0</div><div class="stat-label">Total Records</div></div></div>
+      <div class="stat-card green"><div class="stat-icon">📁</div><div class="stat-info"><div class="stat-value" id="rFiles">0</div><div class="stat-label">With Files</div></div></div>
+      <div class="stat-card orange"><div class="stat-icon">👤</div><div class="stat-info"><div class="stat-value" id="rPats">0</div><div class="stat-label">Patients</div></div></div>
+    </div>
+    <div class="table-wrap">
+      <div class="table-header">
+        <div class="table-title">All Records</div>
+        <div class="table-filters">
+          <div class="search-input"><span>🔍</span><input type="text" placeholder="Search records..." oninput="searchRec(this.value)"></div>
+          <select class="filter-select" onchange="filterRec(this.value)"><option value="">All Doctors</option></select>
+        </div>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Patient</th><th>Doctor</th><th>Diagnosis</th><th>Prescription</th><th>Date</th><th>File</th><th>Actions</th></tr></thead>
+        <tbody id="recTable"></tbody>
+      </table></div>
+      <div class="pagination" id="recPag"><div class="pagination-info"></div><div class="pagination-controls"></div></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="recordModal">
+    <div class="modal">
+      <div class="modal-header"><h3 id="recModalTitle">Add Medical Record</h3><button class="modal-close">✕</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="editRecId">
+        <div class="form-row">
+          <div class="form-group"><label>Patient *</label><select class="form-control" id="recPatient" required><option value="">Select patient...</option></select></div>
+          <div class="form-group"><label>Doctor *</label><select class="form-control" id="recDoctor" required><option value="">Select doctor...</option></select></div>
+        </div>
+        <div class="form-group"><label>Diagnosis *</label><input class="form-control" id="recDiag" placeholder="Primary diagnosis" required></div>
+        <div class="form-group"><label>Prescription / Treatment</label><textarea class="form-control" id="recPrescription" rows="3" placeholder="Medications, dosage, instructions..."></textarea></div>
+        <div class="form-group"><label>Notes</label><textarea class="form-control" id="recNotes" rows="2" placeholder="Additional clinical notes..."></textarea></div>
+        <div class="form-row">
+          <div class="form-group"><label>Record Date</label><input type="date" class="form-control" id="recDate"></div>
+          <div class="form-group"><label>File Name (if any)</label><input class="form-control" id="recFile" placeholder="Report_Name.pdf"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('recordModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="saveRecord()">💾 Save Record</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="viewRecModal">
+    <div class="modal" style="max-width:600px">
+      <div class="modal-header"><h3>Medical Record</h3><button class="modal-close">✕</button></div>
+      <div class="modal-body" id="viewRecContent"></div>
+      <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('viewRecModal')">Close</button></div>
+    </div>
+  </div>`;
+
+  initCommon();
+  records=MockDB.getAll('records');
+  patients=MockDB.getAll('patients');
+  doctors=MockDB.getAll('doctors');
+  populateSelects();
+  renderRecStats();
+  rPag=new Paginator({id:'rec',data:records,perPage:10,tableBody:document.getElementById('recTable'),paginationEl:document.getElementById('recPag'),renderRow});
+  document.getElementById('recDate').value=new Date().toISOString().split('T')[0];
+})();
+
+function populateSelects(){
+  document.getElementById('recPatient').innerHTML='<option value="">Select patient...</option>'+patients.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+  document.getElementById('recDoctor').innerHTML='<option value="">Select doctor...</option>'+doctors.map(d=>`<option value="${d.id}">${d.name}</option>`).join('');
+  const fsel=document.querySelector('.filter-select');
+  if(fsel) fsel.innerHTML='<option value="">All Doctors</option>'+[...new Set(records.map(r=>r.doctor_name))].filter(Boolean).map(n=>`<option value="${n}">${n}</option>`).join('');
+}
+function renderRecStats(){
+  animateCounter(document.getElementById('rTotal'),records.length);
+  animateCounter(document.getElementById('rFiles'),records.filter(r=>r.file_name).length);
+  animateCounter(document.getElementById('rPats'),new Set(records.map(r=>r.patient_id)).size);
+}
+function renderRow(r){
+  return `<tr>
+    <td><div style="font-weight:600">${r.patient_name||'—'}</div></td>
+    <td style="font-size:13px">${r.doctor_name||'—'}</td>
+    <td><div style="font-weight:600;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.diagnosis||'—'}</div></td>
+    <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--text-secondary)">${r.prescription||'—'}</td>
+    <td style="font-size:13px">${formatDate(r.record_date)}</td>
+    <td>${r.file_name?`<span class="badge badge-info" style="cursor:pointer" onclick="toast('📎 ${r.file_name} (demo)','info')">📎 ${r.file_name}</span>`:'<span style="color:var(--text-muted);font-size:12px">No file</span>'}</td>
+    <td><div style="display:flex;gap:6px">
+      <button class="btn btn-sm btn-secondary btn-icon" onclick="viewRecord('${r.id}')" title="View">👁</button>
+      <button class="btn btn-sm btn-secondary btn-icon" onclick="editRecord('${r.id}')" title="Edit">✏️</button>
+      <button class="btn btn-sm btn-danger btn-icon" onclick="deleteRecord('${r.id}')" title="Delete">🗑</button>
+    </div></td>
+  </tr>`;
+}
+function searchRec(q){ rPag?.filter(r=>!q||(r.patient_name||'').toLowerCase().includes(q.toLowerCase())||(r.diagnosis||'').toLowerCase().includes(q.toLowerCase())); }
+function filterRec(v){ rPag?.filter(r=>!v||r.doctor_name===v); }
+function viewRecord(id){
+  const r=records.find(x=>x.id===id);if(!r)return;
+  document.getElementById('viewRecContent').innerHTML=`
+    <div style="display:grid;gap:16px">
+      <div style="display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border)">
+        <div style="width:52px;height:52px;border-radius:14px;background:${randomGradient(r.patient_name||'')};display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff">${getInitials(r.patient_name||'')}</div>
+        <div><div style="font-weight:700;font-size:16px">${r.patient_name||'—'}</div><div style="font-size:13px;color:var(--text-muted)">${r.doctor_name||'—'} • ${formatDate(r.record_date)}</div></div>
+      </div>
+      <div><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px">Diagnosis</div><div style="font-weight:700;font-size:16px;color:var(--primary)">${r.diagnosis||'—'}</div></div>
+      ${r.prescription?`<div><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px">Prescription / Treatment</div><div style="padding:12px;background:var(--bg-input);border-radius:10px;font-size:14px;line-height:1.7">${r.prescription}</div></div>`:''}
+      ${r.notes?`<div><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px">Clinical Notes</div><div style="font-size:14px;color:var(--text-secondary)">${r.notes}</div></div>`:''}
+      ${r.file_name?`<div><div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px">Attached File</div><div class="badge badge-info" style="cursor:pointer;font-size:13px;padding:8px 14px" onclick="toast('📎 Demo: ${r.file_name}','info')">📎 ${r.file_name}</div></div>`:''}
+    </div>`;
+  openModal('viewRecModal');
+}
+function editRecord(id){
+  const r=records.find(x=>x.id===id);if(!r)return;
+  document.getElementById('editRecId').value=r.id;
+  document.getElementById('recModalTitle').textContent='Edit Record';
+  document.getElementById('recPatient').value=r.patient_id||'';
+  document.getElementById('recDoctor').value=r.doctor_id||'';
+  document.getElementById('recDiag').value=r.diagnosis||'';
+  document.getElementById('recPrescription').value=r.prescription||'';
+  document.getElementById('recNotes').value=r.notes||'';
+  document.getElementById('recDate').value=r.record_date||'';
+  document.getElementById('recFile').value=r.file_name||'';
+  openModal('recordModal');
+}
+async function saveRecord(){
+  const id=document.getElementById('editRecId').value;
+  const patId=document.getElementById('recPatient').value;
+  const docId=document.getElementById('recDoctor').value;
+  const diag=document.getElementById('recDiag').value.trim();
+  if(!patId||!docId||!diag){toast('Patient, doctor and diagnosis are required','warning');return;}
+  const pat=patients.find(p=>p.id===patId);
+  const doc=doctors.find(d=>d.id===docId);
+  const row={patient_id:patId,patient_name:pat?.name||'Unknown',doctor_id:docId,doctor_name:doc?.name||'Unknown',diagnosis:diag,prescription:document.getElementById('recPrescription').value,notes:document.getElementById('recNotes').value,record_date:document.getElementById('recDate').value,file_name:document.getElementById('recFile').value||null};
+  const api=await MockDB.from('records');
+  if(id){await api.update(id,row);toast('Record updated!','success');}
+  else{row.id='r_'+Date.now();await api.insert(row);toast('Record added!','success');}
+  closeModal('recordModal');
+  records=MockDB.getAll('records');renderRecStats();rPag.setData(records);populateSelects();
+  document.getElementById('editRecId').value='';document.getElementById('recModalTitle').textContent='Add Medical Record';
+}
+async function deleteRecord(id){
+  confirm('Delete this medical record?',async()=>{
+    const api=await MockDB.from('records');await api.delete(id);
+    records=MockDB.getAll('records');renderRecStats();rPag.setData(records);toast('Record deleted','warning');
+  });
+}
+</script>
+</body>
+</html>
